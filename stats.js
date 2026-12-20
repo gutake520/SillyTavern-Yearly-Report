@@ -27,10 +27,10 @@ export function report(year, now = new Date()) {
     };
 }
 
-export function collectSource(r, source, timestamp) {
+export function collectSource(r, source, timestamp, onMessage) {
     const p = { ...source, count: 0, days: new Set(), chats: 0, started: 0, words: 0 };
     const seen = new Set();
-    function add(file) {
+    function add(file, thread) {
         let earliest = Infinity;
         let active = false;
         // Ignore untouched greetings and empty chat headers.
@@ -56,6 +56,7 @@ export function collectSource(r, source, timestamp) {
             const id = JSON.stringify([time, !!m.is_user, m.name, m.mes]);
             if (seen.has(id)) continue;
             seen.add(id);
+            onMessage?.({ time, thread, user: !!m.is_user, text: m.mes });
             p.count++;
             r.chars += Array.from(m.mes.replace(/\s/gu, '')).length;
             const entry = { time, name: source.name, text: m.mes.slice(0, 100), user: m.is_user };
@@ -140,6 +141,29 @@ export async function scan(ctx, year, signal, progress) {
             .filter(Boolean)
             .map((g) => ({ name: g.name, group: true, ids: g.chats || [g.chat_id] })),
     ];
+    let next = 0,
+        done = 0;
+    async function worker() {
+        while (next < sources.length) {
+            signal.throwIfAborted();
+            const s = sources[next++];
+            try {
+                await readSource(ctx, r, s, signal);
+            } catch {
+                signal.throwIfAborted();
+                r.skipped++;
+            }
+            progress(++done, sources.length);
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        }
+    }
+    await Promise.all([worker(), worker()]);
+    signal.throwIfAborted();
+    return finish(r);
+}
+
+async function readSource(ctx, r, s, signal, onMessage) {
+    let thread = 0;
     const post = async (path, body) => {
         const res = await fetch('/api/' + path, {
             method: 'POST',
@@ -158,46 +182,40 @@ export async function scan(ctx, year, signal, progress) {
             return NaN;
         }
     };
-    let next = 0,
-        done = 0;
-    async function worker() {
-        while (next < sources.length) {
+    const list = s.group ? s.ids : await post('characters/chats', { avatar_url: s.avatar, simple: true });
+    const ids = s.group
+        ? list
+        : Object.values(list).map((f) => f.file_id || f.file_name?.replace(/\.jsonl$/i, ''));
+    const source = collectSource(r, s, timestamp, onMessage);
+    for (const id of new Set(ids.filter(Boolean))) {
+        try {
+            const data = s.group
+                ? await post('chats/group/get', { id })
+                : await post('chats/get', {
+                      avatar_url: s.avatar,
+                      file_name: id,
+                      ch_name: s.name,
+                  });
+            if (!Array.isArray(data)) throw Error();
+            source.add(data, ++thread);
+        } catch {
             signal.throwIfAborted();
-            const s = sources[next++];
-            try {
-                const list = s.group
-                    ? s.ids
-                    : await post('characters/chats', { avatar_url: s.avatar, simple: true });
-                const ids = s.group
-                    ? list
-                    : Object.values(list).map((f) => f.file_id || f.file_name?.replace(/\.jsonl$/i, ''));
-                const source = collectSource(r, s, timestamp);
-                for (const id of new Set(ids.filter(Boolean))) {
-                    try {
-                        const data = s.group
-                            ? await post('chats/group/get', { id })
-                            : await post('chats/get', {
-                                  avatar_url: s.avatar,
-                                  file_name: id,
-                                  ch_name: s.name,
-                              });
-                        if (!Array.isArray(data)) throw Error();
-                        source.add(data);
-                    } catch {
-                        signal.throwIfAborted();
-                        r.skipped++;
-                    }
-                }
-                source.close();
-            } catch {
-                signal.throwIfAborted();
-                r.skipped++;
-            }
-            progress(++done, sources.length);
-            await new Promise((resolve) => setTimeout(resolve, 0));
+            r.skipped++;
         }
     }
-    await Promise.all([worker(), worker()]);
+    source.close();
+}
+
+export async function readMemories(ctx, reportData, signal) {
+    const person = reportData.people[0];
+    const data = report(reportData.year, new Date(reportData.until));
+    const messages = [];
+    await readSource(ctx, data, { name: person.name, avatar: person.avatar }, signal, (m) =>
+        messages.push(m),
+    );
     signal.throwIfAborted();
-    return finish(r);
+    return {
+        messages: messages.sort((a, b) => a.time - b.time),
+        partial: !!(data.skipped || data.invalid || messages.length !== person.count),
+    };
 }

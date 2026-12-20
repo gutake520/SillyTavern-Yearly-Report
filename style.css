@@ -364,3 +364,16 @@ details p {
 #letter-data {
     min-height: 140px;
 }
+.actions button[aria-pressed='true'] {
+    background: #c9eeef91;
+    border-color: #92ccd2;
+    color: #215b64;
+}
+#records {
+    min-height: 155px;
+}
+[data-do='clear'] {
+    font-size: 13px;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
