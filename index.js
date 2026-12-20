@@ -1,4 +1,4 @@
-import { appearance, archive, renderPage } from './album.js';
+import { appearance, renderPage } from './album.js';
 import { batches, requests, compose, profile, samples, fullText } from './memories.js';
 import { latest, scan, phrases, readMemories } from './stats.js';
 import { art } from './art.js';
@@ -520,11 +520,12 @@ async function send() {
     }
 }
 const panel = $('aside');
-let downloadURL, job;
+const downloadURLs = [];
+let job;
 function closePanel() {
     job?.abort();
-    if (downloadURL) URL.revokeObjectURL(downloadURL);
-    downloadURL = null;
+    // Give the browser time to open a download even if the panel closes immediately.
+    for (const url of downloadURLs.splice(0)) setTimeout(() => URL.revokeObjectURL(url), 30000);
     panel.hidden = true;
     panel.replaceChildren();
     $('article').inert = false;
@@ -556,42 +557,69 @@ function downloads() {
         ) +
         (page < 11 ? button('single', '保存本页图片') : '') +
         (full
-            ? button('all', '打包下载前 11 页') + button('anon', '匿名分享卡')
-            : note('开启回忆并完成扫描后可打包全部页面。')) +
+            ? button('all', '直接下载 11 张图片') + note('如提示下载多个文件，请选择允许。') + button('anon', '匿名分享卡')
+            : note('开启回忆并完成扫描后可连续下载前 11 页。')) +
         button('dismiss', '返回');
 }
 async function savePages(all) {
     if (panel.hidden || mode || (!all && page === 11) || (all && (!r?.first || r.year !== year))) return;
     job = new AbortController();
-    const { signal } = job,
-        files = [];
+    const { signal } = job;
+    const pages = all ? Array.from({ length: 11 }, (_, i) => i) : [page];
     panel.innerHTML = '<h2>正在绘制</h2><p role="status"></p>' + button('dismiss', '取消');
-    try {
-        for (const i of all ? Array.from({ length: 11 }, (_, k) => k) : [page]) {
-            signal.throwIfAborted();
-            panel.querySelector('p').textContent = files.length + 1 + ' / ' + (all ? 11 : 1);
-            const blob = await renderPage(root, markup(i), i);
-            files.push({ name: year + '-' + pad(i + 1) + '-' + (i ? content(i)[0] : '封面') + '.png', blob });
-        }
-        const result = all ? await archive(files) : files[0].blob;
+    panel.scrollTop = 0;
+    const files = [];
+    const failed = [];
+    for (const i of pages) {
         if (signal.aborted) return;
-        downloadURL = URL.createObjectURL(result);
-        const link = document.createElement('a');
-        link.href = downloadURL;
-        link.download = all ? year + '酒馆年度回忆.zip' : files[0].name;
-        link.textContent = all ? '下载压缩包' : '下载图片';
-        link.className = 'pill';
-        panel.innerHTML =
-            (all ? '<h2>11 页已打包</h2>' : '<img class="share" alt="本页预览" src="' + downloadURL + '">') +
-            note(all ? '如果没有自动下载，请点下方按钮。' : '也可以长按图片保存。');
-        panel.append(link);
-        panel.insertAdjacentHTML('beforeend', button('dismiss', '完成'));
-        panel.scrollTop = 0;
-        link.click();
-    } catch {
-        if (!signal.aborted)
-            panel.innerHTML = note('图片生成失败，请在新版浏览器中重试。') + button('dismiss', '返回');
+        panel.querySelector('p').textContent = (files.length + failed.length + 1) + ' / ' + pages.length;
+        const label = pad(i + 1) + ' · ' + (i ? content(i)[0] : '封面');
+        try {
+            const blob = await renderPage(root, markup(i), i);
+            if (signal.aborted) return;
+            const url = URL.createObjectURL(blob);
+            downloadURLs.push(url);
+            files.push({ url, label, filename: year + '-' + label.replace(' · ', '-') + '.png' });
+        } catch {
+            failed.push(label);
+        }
     }
+    if (signal.aborted) return;
+    if (!files.length) {
+        panel.innerHTML = note('图片生成失败，请在新版浏览器中重试。') + button('dismiss', '返回');
+        return;
+    }
+    panel.innerHTML = '<h2 role="status">图片已生成</h2>' +
+        note(all ? '浏览器询问下载多个文件时，请选允许。若有遗漏，点对应页名或长按图片保存。' : '可点下方按钮下载，也可长按图片保存。') +
+        (failed.length ? note('生成失败：' + failed.join('、')) : '') +
+        '<div class="gallery"></div>' + button('dismiss', '完成');
+    const gallery = panel.querySelector('.gallery');
+    const links = files.map(({ url, filename, label }) => {
+        const item = document.createElement('div');
+        const image = new Image();
+        image.alt = label;
+        image.loading = 'lazy';
+        image.src = url;
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        link.textContent = all ? label + ' ↓' : '下载图片';
+        item.append(image, link);
+        gallery.append(item);
+        return link;
+    });
+    const status = panel.querySelector('h2');
+    const dismiss = panel.querySelector('button');
+    panel.scrollTop = 0;
+    dismiss.textContent = '停止并关闭';
+    for (let i = 0; i < links.length; i++) {
+        if (signal.aborted) return;
+        status.textContent = '请求下载 ' + (i + 1) + ' / ' + links.length;
+        links[i].click();
+        if (i + 1 < links.length) await new Promise(resolve => setTimeout(resolve, 420));
+    }
+    status.textContent = '已生成 ' + files.length + ' 张图片';
+    dismiss.textContent = '完成';
 }
 dialog.addEventListener('cancel', (e) => {
     if (!panel.hidden) {

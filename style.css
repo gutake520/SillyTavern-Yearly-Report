@@ -517,3 +517,31 @@ aside [role='status']:empty {
     background: #eaf6f6;
     border-radius: 4px;
 }
+.gallery {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    gap: 12px 8px;
+    max-height: 51dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+.gallery:has(> :only-child) {
+    grid-template-columns: 1fr;
+}
+.gallery img {
+    display: block;
+    width: 100%;
+    max-height: 43dvh;
+    object-fit: contain;
+    border-radius: 10px;
+    -webkit-touch-callout: default;
+    user-select: auto;
+}
+.gallery a {
+    display: block;
+    padding: 9px 0;
+    color: #286a72;
+    font-size: 13px;
+    text-underline-offset: 3px;
+}

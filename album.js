@@ -94,51 +94,6 @@ export function appearance(dialog, panel, close) {
     };
 }
 
-// Store PNG files directly in a UTF-8 ZIP. PNG data is already compressed.
-const crcTable = Uint32Array.from({ length: 256 }, (_, x) => {
-    for (let k = 0; k < 8; k++) x = (x >>> 1) ^ (x & 1 ? 0xedb88320 : 0);
-    return x;
-});
-export async function archive(files) {
-    const body = [],
-        directory = [];
-    let offset = 0,
-        size = 0;
-    for (const file of files) {
-        const bytes = new Uint8Array(await file.blob.arrayBuffer()),
-            name = new TextEncoder().encode(file.name);
-        let crc = -1;
-        for (const b of bytes) crc = (crc >>> 8) ^ crcTable[(crc ^ b) & 255];
-        const record = new DataView(new ArrayBuffer(30));
-        const short = (i, v) => record.setUint16(i, v, true),
-            long = (i, v) => record.setUint32(i, v, true);
-        long(0, 0x04034b50);
-        short(4, 20);
-        short(6, 2048);
-        short(12, 33);
-        long(14, ~crc);
-        long(18, bytes.length);
-        long(22, bytes.length);
-        short(26, name.length);
-        body.push(record, name, file.blob);
-        const entry = new DataView(new ArrayBuffer(46));
-        entry.setUint32(0, 0x02014b50, true);
-        entry.setUint16(4, 20, true);
-        new Uint8Array(entry.buffer, 6, 26).set(new Uint8Array(record.buffer, 4));
-        entry.setUint32(42, offset, true);
-        directory.push(entry, name);
-        size += 46 + name.length;
-        offset += 30 + name.length + bytes.length;
-    }
-    const end = new DataView(new ArrayBuffer(22));
-    end.setUint32(0, 0x06054b50, true);
-    end.setUint16(8, files.length, true);
-    end.setUint16(10, files.length, true);
-    end.setUint32(12, size, true);
-    end.setUint32(16, offset, true);
-    return new Blob([...body, ...directory, end], { type: 'application/zip' });
-}
-
 async function embedAvatar(img) {
     try {
         await img.decode();
