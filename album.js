@@ -210,7 +210,6 @@ export async function renderPage(root, html, index) {
     sheet.setAttribute('open', '');
     sheet.innerHTML = `<article><header><span>SillyTavern</span>年度回忆</header><main>${html}</main><footer>${String(index + 1).padStart(2, '0')}　/　11</footer></article>`;
     sheet.querySelectorAll('button,.actions').forEach((x) => x.remove());
-    if (index === 10) sheet.querySelector('.copy .note:last-child')?.remove();
     const style = document.createElement('style');
     style.textContent =
         Array.from(root.querySelector('link').sheet.cssRules, (x) => x.cssText)

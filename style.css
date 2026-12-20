@@ -171,6 +171,7 @@ h2 {
     letter-spacing: 0.16em;
 }
 small,
+.period,
 .note,
 select {
     font-size: 13px;

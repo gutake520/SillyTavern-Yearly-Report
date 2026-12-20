@@ -124,8 +124,7 @@ function content(index = page) {
                     date(first.time),
                     first.user ? '你在「' + name(first) + '」写下' : '「' + name(first) + '」里的第一句',
                 ) +
-                    quote(first.text) +
-                    note('今年保存下来的第一条消息 · 最多显示 100 字'),
+                    quote(first.text),
             ];
         case 2:
             return [
@@ -134,8 +133,7 @@ function content(index = page) {
                     metric(
                         r.started + ' 段新对话',
                         '含往年延续的故事，共 ' + r.chats + ' 段，涉及 ' + r.groups + ' 个群聊',
-                    ) +
-                    note('按聊天文件中最早留存的消息判断是否新开'),
+                    ),
             ];
         case 3:
             return [
@@ -150,8 +148,7 @@ function content(index = page) {
                     fmt(r.sent) +
                     ' 条消息<br>收到了 ' +
                     fmt(r.received) +
-                    ' 条回应</p>' +
-                    note('按非空白字符计，含标点和消息里的标记'),
+                    ' 条回应</p>',
             ];
         case 4:
             return [
@@ -161,11 +158,10 @@ function content(index = page) {
                     r.months
                         .map(
                             (n, i) =>
-                                `<div style="background:rgba(88,186,191,${0.04 + (0.38 * n) / Math.max(...r.months, 1)})">${i + 1}月<strong>${n}</strong></div>`,
+                                `<div style="background:rgba(88,186,191,${0.04 + (0.38 * n) / Math.max(...r.months, 1)})">${i + 1}月<strong>${n}天</strong></div>`,
                         )
                         .join('') +
-                    '</div>' +
-                    note('每月发过消息的天数'),
+                    '</div>',
             ];
         case 5:
             return [
@@ -177,8 +173,7 @@ function content(index = page) {
                       ' 条。<br>最晚的那条在 ' +
                       date(r.late.time) +
                       '</p>' +
-                      quote(r.late.text) +
-                      note('以清晨六点为一天的分界，仅用于比较夜深程度')
+                      quote(r.late.text)
                     : '这一年，还没有找到你的发言。',
             ];
         case 6:
@@ -190,7 +185,7 @@ function content(index = page) {
                         (c, i) =>
                             `<div class="row">0${i + 1}<img alt="" src="/thumbnail?type=avatar&amp;file=${encodeURIComponent(c.avatar)}"><span>${name(c)}</span>${fmt(c.count)} 条</div>`,
                     )
-                    .join('') + note('按单聊双方的消息总数排列，群聊另计'),
+                    .join('') || '今年还没有单聊记录。',
             ];
         case 7:
             return [
@@ -206,17 +201,16 @@ function content(index = page) {
                             ' 天，你又一次敲响了<br>「' +
                             name(r.reunion) +
                             '」的门。</p>'
-                          : note('今年还没有间隔两天以上的重逢。'))
+                          : '')
                     : '还没有可以统计的单聊发言。',
             ];
         case 8:
             return [
                 '再来一次',
-                metric(fmt(r.rerolls) + ' 次', '你留下了故事的其他可能') +
+                metric('约 ' + fmt(r.rerolls) + ' 次', '你留下了故事的其他可能') +
                     (r.max
                         ? '<p>和「' + esc(r.maxName) + '」的某一句<br>最多留下 ' + r.max + ' 个额外版本。</p>'
-                        : '') +
-                    note('按当年回复保留的候选数减一估算，无法还原已删除的重刷。'),
+                        : ''),
             ];
         case 9:
             return [
@@ -224,19 +218,17 @@ function content(index = page) {
                 phrases
                     .map((w, i) => `<div class="row">「${w}」<span></span>${fmt(r.words[i])} 次</div>`)
                     .join('') +
-                    (r.love?.words ? '<p>单聊里，你对「' + name(r.love) + '」说得最多。</p>' : '') +
-                    note('只统计你发出的原文，按字面匹配，包含引用。'),
+                    (r.love?.words ? '<p>单聊里，你对「' + name(r.love) + '」说得最多。</p>' : ''),
             ];
         case 10:
             return [
                 '年度印记',
                 r.titles.map((t) => '<b>' + t + '</b>').join('') +
-                    note(year + ' 年 1 月 1 日 至 ' + date(r.until)) +
+                    '<p class="period">' + year + ' 年 1 月 1 日 至 ' + date(r.until) + '</p>' +
                     '<div class="actions">' +
                     button('share', '保存年度分享卡') +
                     button('home', '回到封面') +
-                    '</div>' +
-                    note('卡片不含名字、头像和聊天原文'),
+                    '</div>',
             ];
 
     }
@@ -255,7 +247,7 @@ function draw() {
             .map((y) => `<option ${year === y ? 'selected' : ''}>${y}</option>`)
             .join('');
         display(
-            `<div><div class="year">${year}</div><h1>酒馆年度回忆</h1><p>这一年，我们在字里行间相遇。</p></div>${art(0)}${button('start', '开启回忆　→')}<label class="note">查看年份 <select aria-label="查看年份">${opts}</select> · 本地扫描</label>`,
+            `<div><div class="year">${year}</div><h1>酒馆年度回忆</h1><p>这一年，我们在字里行间相遇。</p></div>${art(0)}${button('start', '开启回忆　→')}<label class="note">查看年份 <select aria-label="查看年份">${opts}</select></label>`,
             'cover',
         );
     } else {
