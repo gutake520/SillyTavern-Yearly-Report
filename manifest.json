@@ -1,0 +1,10 @@
+{
+  "display_name": "酒馆年度回忆",
+  "loading_order": 100,
+  "requires": [],
+  "optional": [],
+  "js": "index.js",
+  "author": "gutake520",
+  "version": "1.0.0",
+  "homePage": "https://github.com/gutake520/SillyTavern-Yearly-Report"
+}

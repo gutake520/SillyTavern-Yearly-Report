@@ -1,0 +1,350 @@
+:host {
+    all: initial;
+}
+* {
+    box-sizing: border-box;
+}
+dialog {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    padding: 0;
+    border: 0;
+    width: min(100vw, 490px);
+    height: min(100dvh, 920px);
+    max-width: none;
+    max-height: none;
+    color: #386f77;
+    background:
+        radial-gradient(ellipse at 90% 55%, #e2f2ff, transparent 60%),
+        radial-gradient(ellipse at 16% 4%, #def9f8, transparent 53%),
+        linear-gradient(150deg, #fbffff, #edfbff 56%, #e0fafa);
+    font:
+        16px/1.7 'Songti SC',
+        'Noto Serif CJK SC',
+        'Source Han Serif SC',
+        serif;
+    overflow: hidden;
+    isolation: isolate;
+}
+dialog::backdrop {
+    background: #153b4570;
+    backdrop-filter: blur(6px);
+}
+dialog[open] {
+    display: flex;
+    padding: max(14px, env(safe-area-inset-top)) 4% max(14px, env(safe-area-inset-bottom));
+    padding-inline: min(4vw, 20px);
+}
+dialog:before,
+dialog:after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    width: 180%;
+    height: 47%;
+    border: 1px solid #fff;
+    opacity: 0.83;
+    border-radius: 50%;
+    transform: rotate(-28deg);
+    bottom: -13%;
+    left: -39%;
+}
+dialog:after {
+    top: -40%;
+    transform: rotate(26deg);
+}
+article {
+    width: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    border: 1px solid #ffffffeb;
+    border-radius: 22px;
+    background: #ffffff29;
+    backdrop-filter: blur(2px);
+    padding: 12px min(5vw, 25px);
+}
+header,
+footer,
+.row,
+.actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 9px;
+}
+header {
+    color: #45888e;
+    font-size: 13px;
+    letter-spacing: 3px;
+}
+header span {
+    flex: 1;
+}
+button,
+select,
+textarea {
+    font: inherit;
+    color: inherit;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+}
+button {
+    min-width: 38px;
+    min-height: 40px;
+    padding: 3px;
+    touch-action: manipulation;
+}
+button:disabled {
+    opacity: 0.45;
+    cursor: wait;
+}
+button:hover,
+button:focus-visible {
+    color: #14585e;
+    background: #ffffff8a;
+    border-radius: 22px;
+}
+header button,
+footer button {
+    font: 22px/1 sans-serif;
+}
+header button {
+    min-width: 31px;
+}
+svg {
+    display: block;
+}
+main {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #a1d6d9 transparent;
+    text-align: center;
+    overscroll-behavior: contain;
+}
+section {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-evenly;
+    min-height: 100%;
+    gap: 12px;
+    padding: 12px 0;
+    animation: rise 0.45s ease-out;
+}
+.art {
+    width: 87%;
+    height: clamp(90px, 19dvh, 167px);
+    color: #7ac1ca;
+    flex: none;
+}
+.cover .art {
+    width: 100%;
+    height: clamp(155px, 32dvh, 300px);
+}
+.year {
+    font:
+        italic clamp(78px, min(24vw, 12dvh), 123px)/1 'Bodoni MT',
+        Didot,
+        'Times New Roman',
+        serif;
+    letter-spacing: -0.045em;
+    color: #599fa6;
+}
+h1,
+h2,
+p {
+    margin: 0;
+    font-weight: 400;
+    overflow-wrap: anywhere;
+}
+h1 {
+    font-size: clamp(23px, 8vw, 38px);
+    letter-spacing: 0.13em;
+    color: #468e96;
+}
+h2 {
+    font-size: 26px;
+    letter-spacing: 0.16em;
+}
+small,
+.note,
+select {
+    font-size: 13px;
+    color: #507c85;
+    letter-spacing: 0.05em;
+}
+select {
+    padding: 4px;
+}
+.cover p {
+    letter-spacing: 0.1em;
+    font-size: clamp(12px, 3.35vw, 16px);
+    margin-top: 9px;
+}
+.pill {
+    background: #ffffff36;
+    border: 1px solid white;
+    border-radius: 40px;
+    min-height: 46px;
+    padding: 8px 23px;
+    letter-spacing: 0.1em;
+}
+.cover .pill {
+    width: 80%;
+    font-size: 20px;
+    min-height: 55px;
+    color: #397e86;
+}
+footer {
+    justify-content: center;
+    color: #55979e;
+}
+footer span {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+    justify-content: center;
+    min-height: 20px;
+}
+i {
+    width: 4px;
+    height: 4px;
+    border-radius: 8px;
+    background: #9dcbce;
+}
+i.on {
+    width: 14px;
+    background: #589da2;
+}
+b {
+    display: block;
+    font-weight: 400;
+    font-size: clamp(24px, 7vw, 34px);
+    line-height: 1.4;
+    color: #34818b;
+    overflow-wrap: anywhere;
+}
+.copy {
+    width: 100%;
+    display: grid;
+    gap: 16px;
+}
+.row {
+    text-align: left;
+    font-size: 15px;
+}
+.row span {
+    flex: 1;
+    overflow-wrap: anywhere;
+}
+.row img {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid white;
+}
+.grid {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 6px;
+}
+.grid div {
+    border-radius: 9px;
+    padding: 6px 0;
+    font-size: 12px;
+}
+.grid strong {
+    display: block;
+    font:
+        18px Georgia,
+        serif;
+}
+.letter {
+    text-align: left;
+    white-space: pre-wrap;
+    line-height: 1.95;
+    font-size: 15px;
+}
+.actions {
+    justify-content: center;
+    flex-wrap: wrap;
+    font-size: 14px;
+}
+textarea {
+    resize: vertical;
+    width: 100%;
+    min-height: 180px;
+    background: #ffffff9c;
+    border-radius: 14px;
+    padding: 12px;
+    cursor: text;
+    font-size: 14px;
+}
+.share {
+    max-width: 85%;
+    border-radius: 12px;
+}
+.trail {
+    animation: flow 18s linear infinite;
+}
+.plane {
+    animation: float 5s ease-in-out infinite;
+}
+@keyframes rise {
+    from {
+        opacity: 0;
+        transform: translateY(9px);
+    }
+}
+@keyframes flow {
+    to {
+        stroke-dashoffset: -90;
+    }
+}
+@keyframes float {
+    50% {
+        transform: translate(4px, -5px);
+    }
+}
+@media (min-width: 540px) {
+    dialog {
+        border-radius: 26px;
+    }
+}
+@media (max-height: 700px) {
+    section {
+        gap: 7px;
+        padding: 5px 0;
+    }
+    .cover .art {
+        height: 25dvh;
+    }
+    .year {
+        font-size: 72px;
+    }
+    .art {
+        height: 15dvh;
+    }
+    article {
+        padding-block: 5px;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    * {
+        animation: none !important;
+    }
+}
+header button[aria-pressed='true'] {
+    color: #157379;
+    background: #ffffffc9;
+    border-radius: 50%;
+}
+section:has(.letter) .art {
+    height: 10dvh;
+}
