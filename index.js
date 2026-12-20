@@ -355,9 +355,20 @@ function share() {
 }
 const panel = $('aside');
 const downloadURLs = [];
+const nativeDownloads = () => Boolean(window.__TAURITAVERN_HOST__ || window.__TAURITAVERN_MAIN_READY__);
+// TT listens for event.target on document. Slots keep the real image and
+// anchor visible to those listeners while leaving layout in the shadow root.
+function galleryNode(node, slotName) {
+    if (!nativeDownloads()) return node;
+    const slot = document.createElement('slot');
+    slot.name = node.slot = slotName;
+    host.append(node);
+    return slot;
+}
 let job;
 function closePanel() {
     job?.abort();
+    host.replaceChildren();
     // Give the browser time to open a download even if the panel closes immediately.
     for (const url of downloadURLs.splice(0)) setTimeout(() => URL.revokeObjectURL(url), 30000);
     panel.hidden = true;
@@ -391,7 +402,8 @@ function downloads() {
         ) +
         button('single', '保存本页图片') +
         (full
-            ? button('all', '直接下载 11 张图片') + note('如提示下载多个文件，请选择允许。') + button('anon', '匿名分享卡')
+            ? button('all', nativeDownloads() ? '生成 11 张图片' : '直接下载 11 张图片') +
+              note(nativeDownloads() ? '生成后点页名逐张保存到手机。' : '如提示下载多个文件，请选择允许。') + button('anon', '匿名分享卡')
             : note('开启回忆并完成扫描后可连续下载全部 11 页。')) +
         button('dismiss', '返回');
 }
@@ -424,7 +436,9 @@ async function savePages(all) {
         return;
     }
     panel.innerHTML = '<h2 role="status">图片已生成</h2>' +
-        note(all ? '浏览器询问下载多个文件时，请选允许。若有遗漏，点对应页名或长按图片保存。' : '可点下方按钮下载，也可长按图片保存。') +
+        note(nativeDownloads()
+            ? '点图片下方的名称，或长按图片，在系统窗口中保存。'
+            : all ? '浏览器询问下载多个文件时，请选允许。若有遗漏，点对应页名或长按图片保存。' : '可点下方按钮下载，也可长按图片保存。') +
         (failed.length ? note('生成失败：' + failed.join('、')) : '') +
         '<div class="gallery"></div>' + button('dismiss', '完成');
     const gallery = panel.querySelector('.gallery');
@@ -438,13 +452,17 @@ async function savePages(all) {
         link.href = url;
         link.download = filename;
         link.textContent = all ? label + ' ↓' : '下载图片';
-        item.append(image, link);
+        item.append(galleryNode(image, 'photo-'+label.slice(0,2)), galleryNode(link, 'save-'+label.slice(0,2)));
         gallery.append(item);
         return link;
     });
     const status = panel.querySelector('h2');
     const dismiss = panel.querySelector('button');
     panel.scrollTop = 0;
+    if (all && nativeDownloads()) {
+        status.textContent = '已生成 ' + files.length + ' 张图片';
+        return;
+    }
     dismiss.textContent = '停止并关闭';
     for (let i = 0; i < links.length; i++) {
         if (signal.aborted) return;

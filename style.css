@@ -480,7 +480,8 @@ aside [role='status']:empty {
 .gallery:has(> :only-child) {
     grid-template-columns: 1fr;
 }
-.gallery img {
+.gallery img,
+.gallery slot::slotted(img) {
     display: block;
     width: 100%;
     max-height: 43dvh;
@@ -489,7 +490,8 @@ aside [role='status']:empty {
     -webkit-touch-callout: default;
     user-select: auto;
 }
-.gallery a {
+.gallery a,
+.gallery slot::slotted(a) {
     display: block;
     padding: 9px 0;
     color: #286a72;
