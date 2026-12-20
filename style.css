@@ -83,8 +83,7 @@ header span {
     flex: 1;
 }
 button,
-select,
-textarea {
+select {
     font: inherit;
     color: inherit;
     background: transparent;
@@ -265,25 +264,9 @@ b {
         18px Georgia,
         serif;
 }
-.letter {
-    text-align: left;
-    white-space: pre-wrap;
-    line-height: 1.95;
-    font-size: 15px;
-}
 .actions {
     justify-content: center;
     flex-wrap: wrap;
-    font-size: 14px;
-}
-textarea {
-    resize: vertical;
-    width: 100%;
-    min-height: 180px;
-    background: #ffffff9c;
-    border-radius: 14px;
-    padding: 12px;
-    cursor: text;
     font-size: 14px;
 }
 .share {
@@ -344,38 +327,6 @@ header button[aria-pressed='true'] {
     color: #157379;
     background: #ffffffc9;
     border-radius: 50%;
-}
-section:has(.letter) .art {
-    height: 10dvh;
-}
-details {
-    width: 100%;
-    font-size: 14px;
-}
-summary {
-    cursor: pointer;
-}
-details p {
-    padding: 12px 4px;
-}
-#memory {
-    min-height: 78px;
-}
-#letter-data {
-    min-height: 140px;
-}
-.actions button[aria-pressed='true'] {
-    background: #c9eeef91;
-    border-color: #92ccd2;
-    color: #215b64;
-}
-#records {
-    min-height: 155px;
-}
-[data-do='clear'] {
-    font-size: 13px;
-    text-decoration: underline;
-    text-underline-offset: 4px;
 }
 dialog.tinted {
     background: linear-gradient(150deg, #ffffff73, transparent 55%, #ffffff4a), var(--tint);
