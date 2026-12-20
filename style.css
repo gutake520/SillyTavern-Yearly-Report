@@ -490,3 +490,30 @@ aside [role='status']:empty {
         display: none;
     }
 }
+.excerpt {
+    position: relative;
+    padding-inline: 18px;
+    min-width: 0;
+}
+.excerpt button {
+    position: absolute;
+    right: -12px;
+    top: -7px;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    color: #568f98;
+}
+.excerpt button:hover {
+    background: transparent;
+    color: #236874;
+}
+.excerpt .mosaic {
+    display: inline-block;
+    width: min(156px, 78%);
+    vertical-align: middle;
+    color: #45868e;
+    background: #eaf6f6;
+    border-radius: 4px;
+}
