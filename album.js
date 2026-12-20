@@ -6,7 +6,92 @@ export function appearance(dialog, panel, close) {
     try {
         look = JSON.parse(localStorage.getItem(key)) || {};
     } catch {}
+    function place() {
+        const x = Math.min(1, Math.max(0, Number(look.x ?? 0.5)));
+        const y = Math.min(1, Math.max(0, Number(look.y ?? 0.5)));
+        dialog.style.setProperty('--focus', x * 100 + '% ' + y * 100 + '%');
+        dialog.style.setProperty('--zoom', Math.max(1, Math.min(3, Number(look.zoom) || 1)));
+    }
+    function persist(status) {
+        try {
+            localStorage.setItem(key, JSON.stringify(look));
+        } catch {
+            status.textContent = '浏览器存储空间不足，本次生效。';
+        }
+    }
+    function adjust(done) {
+        const frame = dialog.querySelector('article');
+        const photo = new Image();
+        photo.src = look.photo;
+        panel.innerHTML = `<div id="move-photo" tabindex="0" aria-label="拖动照片或用方向键调整位置">
+            <span role="status">拖动照片调整位置</span>
+        </div>
+        <div class="crop-tools">
+            <label>缩放 <input type="range" min="100" max="300" step="1" value="${Math.round((look.zoom || 1) * 100)}"><output></output></label>
+            <div class="actions"><button id="center">恢复居中</button><button id="position-done" class="pill">完成</button></div>
+        </div>`;
+        const area = panel.querySelector('#move-photo');
+        const slider = panel.querySelector('input');
+        const status = area.querySelector('span');
+        let drag;
+        function preview() {
+            place();
+            panel.querySelector('output').textContent = slider.value + '%';
+        }
+        function move(dx, dy) {
+            if (!photo.naturalWidth) return;
+            const w = frame.clientWidth, h = frame.clientHeight;
+            const scale = Math.max(w / photo.naturalWidth, h / photo.naturalHeight) * slider.value / 100;
+            // A percentage is a fraction of the excess size after cover and zoom.
+            const shift = (v, delta, excess) => excess < 0.5 ? 0.5 :
+                Math.min(1, Math.max(0, (v ?? 0.5) - delta / excess));
+            look.x = shift(look.x, dx, photo.naturalWidth * scale - w);
+            look.y = shift(look.y, dy, photo.naturalHeight * scale - h);
+            place();
+        }
+        area.onpointerdown = e => {
+            if (!e.isPrimary || e.button !== 0) return;
+            area.setPointerCapture(e.pointerId);
+            drag = e;
+        };
+        area.onpointermove = e => {
+            if (drag?.pointerId !== e.pointerId) return;
+            move(e.clientX - drag.clientX, e.clientY - drag.clientY);
+            drag = e;
+        };
+        area.onlostpointercapture = e => {
+            if (drag?.pointerId !== e.pointerId) return;
+            drag = null;
+            persist(status);
+        };
+        area.onkeydown = e => {
+            const delta = {ArrowLeft:[-12,0], ArrowRight:[12,0], ArrowUp:[0,-12], ArrowDown:[0,12]}[e.key];
+            if (!delta) return;
+            e.preventDefault();
+            move(...delta);
+            persist(status);
+        };
+        slider.oninput = () => {
+            look.zoom = slider.value / 100;
+            preview();
+        };
+        slider.onchange = () => persist(status);
+        panel.querySelector('#center').onclick = () => {
+            look.x = look.y = 0.5;
+            look.zoom = 1;
+            slider.value = 100;
+            preview();
+            persist(status);
+        };
+        panel.querySelector('#position-done').onclick = () => {
+            persist(status);
+            done();
+        };
+        preview();
+        area.focus({preventScroll:true});
+    }
     function apply() {
+        place();
         const color = /^#[a-f0-9]{6}$/i.test(look.color) ? look.color : null;
         const photo = /^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(look.photo) ? look.photo : null;
         dialog.classList.toggle('photo', !!photo);
@@ -21,8 +106,9 @@ export function appearance(dialog, panel, close) {
         <label>自定义颜色 <input type="color" value="${dialog.style.getPropertyValue('--tint')}"></label>
         <input type="file" hidden accept="image/png,image/jpeg,image/webp,image/avif">
         <button class="pill" id="upload">从相册选择背景图</button>
+        <button class="pill" id="position">调整图片位置</button>
         <label id="veil">白色蒙层 <input type="range" min="12" max="92" value="${Math.round(100 * Number(dialog.style.getPropertyValue('--veil')))}"></label>
-        <p class="note">框内完整显示，框外放大虚化。背景保存在本机浏览器，选择颜色会替换图片。</p>
+        <p class="note">默认居中铺满，可拖动和缩放。背景保存在本机浏览器，选择颜色会替换图片。</p>
         <p role="status"></p><div class="actions"><button id="reset">恢复默认</button><button class="pill" id="done">完成</button></div>`;
         const find = (s) => panel.querySelector(s),
             picker = find('[type=color]'),
@@ -30,15 +116,11 @@ export function appearance(dialog, panel, close) {
             status = find('[role=status]');
         const update = () => {
             apply();
-            find('#veil').hidden = !look.photo;
+            find('#position').hidden = find('#veil').hidden = !look.photo;
             status.textContent = '';
-            try {
-                localStorage.setItem(key, JSON.stringify(look));
-            } catch {
-                status.textContent = '浏览器存储空间不足，本次生效。';
-            }
+            persist(status);
         };
-        find('#veil').hidden = !look.photo;
+        find('#position').hidden = find('#veil').hidden = !look.photo;
         for (const b of panel.querySelectorAll('[data-color]'))
             b.onclick = () => {
                 picker.value = b.dataset.color;
@@ -53,6 +135,7 @@ export function appearance(dialog, panel, close) {
             look.veil = e.target.value / 100;
             update();
         };
+        find('#position').onclick = () => adjust(open);
         find('#upload').onclick = () => file.click();
         file.onchange = async () => {
             const f = file.files[0];
@@ -78,6 +161,7 @@ export function appearance(dialog, panel, close) {
                     veil: Number(find('input[type=range]').value) / 100,
                 };
                 update();
+                adjust(open);
             } catch {
                 status.textContent = '图片读取失败，请换一张 JPG、PNG 或 WebP 图片。';
             } finally {

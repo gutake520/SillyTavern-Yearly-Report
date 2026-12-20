@@ -335,7 +335,7 @@ dialog.tinted article {
     background: #ffffff78;
 }
 dialog.photo {
-    background: var(--picture) center/cover no-repeat;
+    background: var(--picture) var(--focus)/cover no-repeat;
 }
 dialog.photo:before {
     inset: -16px;
@@ -344,7 +344,7 @@ dialog.photo:before {
     border: 0;
     border-radius: 0;
     transform: scale(1.12);
-    background: var(--picture) center/cover no-repeat;
+    background: var(--picture) var(--focus)/cover no-repeat;
     filter: blur(9px);
     opacity: 1;
 }
@@ -352,11 +352,55 @@ dialog.photo:after {
     display: none;
 }
 dialog.photo article {
-    background:
-        linear-gradient(rgb(255 255 255 / var(--veil)), rgb(255 255 255 / var(--veil))),
-        var(--picture) center/contain no-repeat;
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    background: none;
     backdrop-filter: none;
 }
+dialog.photo article::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background:
+        linear-gradient(rgb(255 255 255 / var(--veil)), rgb(255 255 255 / var(--veil))),
+        var(--picture) var(--focus)/cover no-repeat;
+    transform-origin: var(--focus);
+    transform: scale(var(--zoom));
+}
+dialog.photo:has(#move-photo) article > * { visibility: hidden; }
+dialog.photo:has(#move-photo) article::before { --veil: 0.05; }
+aside:has(#move-photo) {
+    inset: 0;
+    max-height: none;
+    border: none;
+    background: none;
+    padding: 0 0 max(20px,env(safe-area-inset-bottom));
+    box-shadow: none;
+    gap: 0;
+}
+#move-photo {
+    width: 100%;
+    flex: 1;
+    text-align: center;
+    padding-top: max(28px,env(safe-area-inset-top));
+    touch-action: none;
+    user-select: none;
+    cursor: grab;
+}
+#move-photo:active { cursor: grabbing; }
+#move-photo span, .crop-tools {
+    background: #f7ffffef;
+    border-radius: 24px;
+    padding: 9px 17px;
+    font-size: 14px;
+}
+.crop-tools { width:min(90%,350px); }
+.crop-tools label { flex-wrap:nowrap; }
+.crop-tools input { width:52%; }
+.crop-tools output { width:4em; }
+.crop-tools .actions { margin-top:6px; }
 dialog.photo .art {
     color: #478f98;
 }
