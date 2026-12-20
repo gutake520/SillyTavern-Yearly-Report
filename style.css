@@ -348,3 +348,19 @@ header button[aria-pressed='true'] {
 section:has(.letter) .art {
     height: 10dvh;
 }
+details {
+    width: 100%;
+    font-size: 14px;
+}
+summary {
+    cursor: pointer;
+}
+details p {
+    padding: 12px 4px;
+}
+#memory {
+    min-height: 78px;
+}
+#letter-data {
+    min-height: 140px;
+}
