@@ -49,3 +49,15 @@ test('no cap at 20 and inclusive greeting threshold', () => {
     assert.equal(r.roles.length, 21);
     assert.deepEqual(r.titles, ['造物主', '命运编织者']);
 });
+
+test('Chinese word and punctuation ranks ignore foreign text and markup without affecting totals', () => {
+    const mixed = 'die der und die der und. {{角色，角色}} <标签>星空，星空。</标签> {test}';
+    const r = summarize([], [book(mixed)], []);
+    assert.deepEqual(r.words, [['星空', 2]]);
+    assert.deepEqual(r.marks, [['，', 1], ['。', 1]]);
+    assert.equal(r.total, mixed.replace(/\s/g, '').length);
+    const foreign = summarize([], [], [{ prompts: [{ content: 'die der und! {user}' }] }]);
+    assert.deepEqual(foreign.words, []);
+    assert.deepEqual(foreign.marks, []);
+    assert.ok(foreign.total > 0);
+});

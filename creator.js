@@ -12,13 +12,14 @@ export function summarize(cards, standalone, presets) {
         let total = 0;
         for (const line of lines) {
             total += size(line);
-            for (const m of line.matchAll(/\p{P}/gu)) increment(marks, m[0]);
-            if (!segmenter) continue;
             const plain = line.replace(/\{\{[^{}]*\}\}|<[^<>]*>/g, ' ');
-            for (const chunk of plain.match(/.{1,1024}/gu) ?? []) {
+            if (!/\p{Script=Han}/u.test(plain)) continue;
+            for (const m of plain.matchAll(/[，。！？、；：“”‘’「」『』（）《》〈〉【】〔〕…—]/gu)) increment(marks, m[0]);
+            if (!segmenter) continue;
+            for (const [chunk] of plain.matchAll(/\p{Script=Han}{2,1024}/gu)) {
                 for (const { segment, isWordLike } of segmenter.segment(chunk)) {
-                    if (isWordLike && /^[\p{L}]{2,12}$/u.test(segment) && !common.has(segment))
-                        increment(words, segment.toLowerCase());
+                    if (isWordLike && /^\p{Script=Han}{2,12}$/u.test(segment) && !common.has(segment))
+                        increment(words, segment);
                 }
             }
         }
