@@ -1,3 +1,4 @@
+import { catalog, readWorks } from './creator.js';
 import { appearance, renderPage } from './album.js';
 import { latest, scan, phrases } from './stats.js';
 import { art } from './art.js';
@@ -113,7 +114,128 @@ function toggleMask() {
     if (!panel.hidden) downloads();
 }
 
+let creator = false, chapters = [], selection;
+const totalPages = () => creator ? chapters.length + 1 : 11;
+const selectionKey = 'st-creator-selection-v1';
+const categories = ['角色卡', '世界书', '预设'];
+const creatorCover = () => '<div><small>作 品 集</small><h1>酒馆创作回忆</h1><p>你写下的人物、故事与世界。</p></div>' + art(0);
+function creatorPages(data) {
+    const { roles, independent, presets, total, parts, longest, most, books } = data;
+    const pages = [];
+    const add = (id, title, body) => pages.push([title, body, id]);
+    const list = (items, unit) => items.map(([label, value]) =>
+        '<div class="row"><span>' + esc(label) + '</span>' + fmt(value) + ' ' + unit + '</div>').join('');
+    add(1, '笔下众生', metric(roles.length + independent + presets + ' 件作品', '收录在你的作品集里') +
+        list([['角色卡', roles.length], ['独立世界书', independent], ['预设', presets]].filter(x => x[1]), '件'));
+    add(3, '落笔成书', metric(fmt(total) + ' 字', '你在这些作品里写下的文字') +
+        (total >= 1000 ? '<p>相当于 ' + (total / 100000).toLocaleString('zh-CN', { maximumSignificantDigits: 3 }) + ' 本十万字小说</p>' : ''));
+    if (roles.length) add(6, '偏爱', '<p>连同开场白与角色世界书</p>' +
+        list(roles.slice(0, 3).map(c => [c.name, c.total]), '字'));
+    if (parts[0]) add(2, '千面人生', metric(fmt(parts[0]) + ' 字', '平均每张卡 ' + fmt(Math.round(parts[0] / roles.length)) + ' 字人设') +
+        metric(fmt(longest.profile) + ' 字', '「' + name(longest) + '」的人设最长'));
+    if (data.greetings) add(4, '故事伊始', metric(fmt(data.greetings) + ' 段', '开场白共 ' + fmt(parts[1]) + ' 字') +
+        metric(fmt(most.n) + ' 段', '「' + name(most) + '」的开场白最多'));
+    if (books) add(7, '构筑世界', metric(books + ' 本世界书', '角色关联 ' + (books - independent) + ' 本 · 独立 ' + independent + ' 本') +
+        metric(fmt(data.nEntries) + ' 条', '世界书正文共 ' + fmt(parts[2]) + ' 字'));
+    if (presets) add(8, '造物法则', metric(presets + ' 个预设', '共写下 ' + fmt(data.nPrompts) + ' 条提示词') +
+        metric(fmt(parts[3]) + ' 字', '提示词总字数'));
+    if (total) add(9, '创作天平', parts.map((n, i) => n ?
+        '<div class="balance"><div class="row">' + ['人设','开场白','世界书','预设'][i] + '<span></span>' +
+        fmt(n) + ' 字　' + (100 * n / total).toFixed(1) + '%</div><div style="width:' + (100 * n / total) + '%"></div></div>' : '').join(''));
+    if (data.words.length || data.marks.length) add(5, '字里行间',
+        (data.words.length ? '<p>常写的词</p>' + list(data.words, '次') : '') +
+        (data.marks.length ? '<p>常用的标点</p>' + list(data.marks, '次') : ''));
+    add(10, '创作印记', data.titles.map(t => '<b>' + t + '</b>').join('') +
+        '<div class="actions">' + button('share', '匿名分享卡') + button('home', '回到封面') + '</div>');
+    return pages;
+}
+
+async function pickWorks() {
+    mode = 'picker';
+    display('<p>正在整理作品列表…</p>');
+    const ctx = context();
+    const request = controller = new AbortController();
+    let groups;
+    try { groups = await catalog(ctx); }
+    catch {
+        if (!request.signal.aborted) display(note('未能读取作品列表，请刷新酒馆后再试。') + button('home', '返回'));
+        return;
+    }
+    if (request.signal.aborted) return;
+    if (!selection) {
+        let saved;
+        try { saved = JSON.parse(ctx.accountStorage?.getItem(selectionKey) ?? 'null'); } catch {}
+        selection = groups.map((group, i) => new Set((group ?? []).filter(x => saved?.[i]?.includes?.(x.id)).map(x => x.id)));
+    }
+    let tab = groups.findIndex(g => g?.length);
+    if (tab < 0) tab = 0;
+    display('<h2>选择作品</h2><div class="tabs">' + categories.map((t,i) =>
+        '<button data-tab="' + i + '">' + t + '</button>').join('') + '</div>' +
+        '<input type="search" aria-label="搜索作品" placeholder="搜索作品名称或文件名">' +
+        '<div class="items"></div><p class="note hint"></p><div class="actions">' +
+        button('home', '返回') + button('build', '生成回忆') + '</div>', 'picker');
+    const items = $('.items'), search = $('.picker input'), submit = $('[data-do=build]');
+    const tabs = [...root.querySelectorAll('.tabs button')];
+    function update() {
+        const count = selection.reduce((n, set) => n + set.size, 0);
+        submit.disabled = !count;
+        submit.textContent = '生成回忆 · ' + count;
+        tabs.forEach((el, i) => {
+            el.textContent = categories[i] + ' ' + selection[i].size;
+            el.setAttribute('aria-pressed', String(i === tab));
+        });
+    }
+    function show() {
+        const q = search.value.toLowerCase().trim();
+        const group = groups[tab];
+        $('.hint').textContent = ['角色卡含开场白和关联世界书。', '选择独立作品，重复的世界书只统计一次。', '统计已保存的聊天补全预设。'][tab];
+        items.innerHTML = group?.map(({ id, name }, i) => {
+            if (!(name + ' ' + id).toLowerCase().includes(q)) return '';
+            return '<label class="row"><input type="checkbox" data-index="' + i + '" ' +
+                (selection[tab].has(id) ? 'checked' : '') + '>' +
+                (tab === 0 ? '<img loading="lazy" alt="" src="/thumbnail?type=avatar&amp;file=' + encodeURIComponent(id) + '">' : '') +
+                '<span>' + esc(name) + (tab === 0 ? '<small>' + esc(id) + '</small>' : '') + '</span></label>';
+        }).join('') || note(!group ? '当前酒馆未提供此列表' : q ? '没有匹配的作品' : '暂无作品');
+        items.scrollTop = 0;
+        update();
+    }
+    tabs.forEach((el, i) => el.onclick = () => { tab = i; search.value = ''; show(); });
+    search.oninput = show;
+    items.addEventListener('error', e => { if (e.target.matches('img')) e.target.hidden = true; }, true);
+    items.onchange = e => {
+        const id = groups[tab][e.target.dataset.index].id;
+        if (e.target.checked) selection[tab].add(id);
+        else selection[tab].delete(id);
+        update();
+    };
+    submit.onclick = async () => {
+        const chosen = groups.map((group, i) => (group ?? []).filter(x => selection[i].has(x.id)));
+        const { signal } = request;
+        mode = 'scan';
+        display(art(3) + '<p>正在翻阅作品…</p><small></small>' + button('cancel', '取消'));
+        try {
+            const { report, warnings } = await readWorks(ctx, chosen, signal, (n, total) => {
+                $('small').textContent = n + ' / ' + total;
+            });
+            if (signal.aborted) return;
+            if (report) {
+                r = report;
+                chapters = creatorPages(r);
+                try { ctx.accountStorage?.setItem(selectionKey, JSON.stringify(chosen.map(g => g.map(x => x.id)))); } catch {}
+            }
+            if (warnings.length || !report) {
+                display('<h2>部分作品未能读取</h2>' + warnings.map(w => note(esc(w))).join('') +
+                    (report ? button('continue', '查看已有结果') : '') + button('pick', '重新选择'));
+            } else actions.continue();
+        } catch {
+            if (!signal.aborted) display(note('无法生成创作回忆，请检查作品数据。') + button('pick', '重新选择'));
+        }
+    };
+    show();
+}
+
 function content(index = page) {
+    if (creator) return chapters[index - 1];
     const p = r.longest,
         first = r.first;
     switch (index) {
@@ -242,7 +364,11 @@ function display(html, cls = '') {
 }
 function draw() {
     mode = '';
-    if (!page) {
+    if (creator) {
+        if (!page) display(creatorCover() + button('pick', r ? '重新选择作品' : '选择作品　→') +
+            (r ? button('continue', '查看上次结果') : note('不限年份 · 仅统计勾选的作品')), 'cover');
+        else display(creatorBody(page));
+    } else if (!page) {
         const opts = Array.from({ length: latest() - 2022 }, (_, i) => latest() - i)
             .map((y) => `<option ${year === y ? 'selected' : ''}>${y}</option>`)
             .join('');
@@ -259,9 +385,9 @@ function draw() {
     footer.innerHTML =
         (page ? '<button data-do="prev" aria-label="上一页">‹</button>' : '') +
         '<span>' +
-        Array.from({ length: 11 }, (_, i) => '<i class="' + (i === page ? 'on' : '') + '"></i>').join('') +
+        Array.from({ length: totalPages() }, (_, i) => '<i class="' + (i === page ? 'on' : '') + '"></i>').join('') +
         '</span>' +
-        (page && page < 10 ? '<button data-do="next" aria-label="下一页">›</button>' : '');
+        (page && page < totalPages() - 1 ? '<button data-do="next" aria-label="下一页">›</button>' : '');
 }
 async function start() {
     mode = 'scan';
@@ -319,8 +445,8 @@ function share() {
         g.fillText(str, 450, y, 740);
     };
     line('S i l l y T a v e r n', 155, 32);
-    line(year, 371, 170);
-    line('酒 馆 年 度 回 忆', 465, 54);
+    line(creator ? '作品集' : year, 371, creator ? 116 : 170);
+    line(creator ? '酒 馆 创 作 回 忆' : '酒 馆 年 度 回 忆', 465, 54);
     g.strokeStyle = '#92ced2';
     g.lineWidth = 2;
     g.beginPath();
@@ -330,9 +456,15 @@ function share() {
     line('♥', 668, 66);
     g.fillStyle = '#386f77';
     line(r.titles[0], 875, 74);
-    line(r.days.size + ' 天陪伴　 ·　 ' + r.people.length + ' 张角色卡', 1000, 40);
-    line(fmt(r.sent + r.received) + ' 条消息', 1087, 40);
-    line('这一年，我们在字里行间相遇。', 1220, 31);
+    if (creator) {
+        line(r.roles.length + ' 张角色卡　·　' + r.books + ' 本世界书　·　' + r.presets + ' 个预设', 1000, 38);
+        line(fmt(r.total) + ' 字', 1087, 40);
+        line('你写下的人物、故事与世界。', 1220, 31);
+    } else {
+        line(r.days.size + ' 天陪伴　 ·　 ' + r.people.length + ' 张角色卡', 1000, 40);
+        line(fmt(r.sent + r.received) + ' 条消息', 1087, 40);
+        line('这一年，我们在字里行间相遇。', 1220, 31);
+    }
     const url = canvas.toDataURL('image/png');
     display(
         '<img class="share" alt="匿名分享卡" src="' +
@@ -376,34 +508,42 @@ function openPanel(show) {
     panel.scrollTop = 0;
     panel.querySelector('button')?.focus({ preventScroll: true });
 }
+function creatorBody(i) {
+    const [title, body, illustration] = content(i);
+    return `<small>创作回忆　/　${pad(i + 1)}</small><h2>${title}</h2>${art(illustration)}<div class="copy">${body}</div>`;
+}
 function markup(i) {
+    if (creator) return i ? '<section>' + creatorBody(i) + '</section>' : '<section class="cover">' + creatorCover() + '</section>';
     if (i === 0)
         return `<section class="cover"><div><div class="year">${year}</div><h1>酒馆年度回忆</h1><p>这一年，我们在字里行间相遇。</p></div>${art(0)}</section>`;
     const [title, body] = content(i);
     return `<section><small>${year}　/　${pad(i + 1)}</small><h2>${title}</h2>${art(i)}<div class="copy">${body}</div></section>`;
 }
+const ready = () => creator ? !!r : r?.first && r.year === year;
 function downloads() {
-    const full = r?.first && r.year === year;
+    const full = ready();
+    const count = totalPages();
     panel.innerHTML =
+        (creator ? '<h2>保存创作回忆</h2>' + note('原页含作品名、常用词和自选背景，匿名分享卡仅含汇总。') :
         '<h2>保存年度回忆</h2>' +
         button('privacy', masked ? '消息马赛克 · 已开启' : '消息马赛克 · 未开启') +
         note(
             (masked
                 ? '双方消息原文已遮挡，角色名、头像和背景仍会显示。'
                 : '原页可能含角色名、头像、聊天原文和自选背景。'),
-        ) +
+        )) +
         button('single', '保存本页图片') +
         (full
-            ? button('all', nativeDownloads() ? '生成 11 张图片' : '直接下载 11 张图片') +
+            ? button('all', (nativeDownloads() ? '生成 ' : '直接下载 ') + count + ' 张图片') +
               note(nativeDownloads() ? '生成后点页名逐张保存到手机。' : '如提示下载多个文件，请选择允许。') + button('anon', '匿名分享卡')
-            : note('开启回忆并完成扫描后可连续下载全部 11 页。')) +
+            : note(creator ? '选择作品并生成回忆后可下载全部页面。' : '开启回忆并完成扫描后可连续下载全部 11 页。')) +
         button('dismiss', '返回');
 }
 async function savePages(all) {
-    if (panel.hidden || mode || (all && (!r?.first || r.year !== year))) return;
+    if (panel.hidden || mode || (all && !ready())) return;
     job = new AbortController();
     const { signal } = job;
-    const pages = all ? Array.from({ length: 11 }, (_, i) => i) : [page];
+    const pages = all ? Array.from({ length: totalPages() }, (_, i) => i) : [page];
     panel.innerHTML = '<h2>正在绘制</h2><p role="status"></p>' + button('dismiss', '取消');
     panel.scrollTop = 0;
     const files = [];
@@ -413,11 +553,11 @@ async function savePages(all) {
         panel.querySelector('p').textContent = (files.length + failed.length + 1) + ' / ' + pages.length;
         const label = pad(i + 1) + ' · ' + (i ? content(i)[0] : '封面');
         try {
-            const blob = await renderPage(root, markup(i), i);
+            const blob = await renderPage(root, markup(i), i, totalPages(), creator ? '创作回忆' : '年度回忆');
             if (signal.aborted) return;
             const url = URL.createObjectURL(blob);
             downloadURLs.push(url);
-            files.push({ url, label, filename: year + '-' + label.replace(' · ', '-') + '.png' });
+            files.push({ url, label, filename: (creator ? '创作回忆' : year) + '-' + label.replace(' · ', '-') + '.png' });
         } catch {
             failed.push(label);
         }
@@ -473,11 +613,12 @@ dialog.addEventListener('cancel', (e) => {
 });
 
 function go(delta) {
-    if (!panel.hidden || mode || !page || page + delta > 10) return;
+    if (!panel.hidden || mode || !page || page + delta >= totalPages()) return;
     page += delta;
     draw();
 }
 const actions = {
+    pick: pickWorks,
     mask: toggleMask,
     privacy: toggleMask,
     theme: () => openPanel(chooseBackground),
@@ -511,7 +652,7 @@ const actions = {
     save: () => {
         const a = document.createElement('a');
         a.href = $('.share').src;
-        a.download = year + '酒馆年度回忆.png';
+        a.download = creator ? '酒馆创作回忆.png' : year + '酒馆年度回忆.png';
         a.click();
     },
 };
@@ -546,6 +687,8 @@ dialog.addEventListener('close', () => {
     closePanel();
     controller?.abort();
     if (audio) music();
+    selection = null;
+    chapters = [];
     r = null;
     main.replaceChildren();
 });
@@ -567,11 +710,15 @@ function setup() {
                         <i class="fa-solid fa-calendar-days" aria-hidden="true"></i>
                         <span>查看年度回忆</span>
                     </button>
+                    <button type="button" id="st-creator-open" class="menu_button menu_button_icon">
+                        <i class="fa-solid fa-pen-nib" aria-hidden="true"></i>
+                        <span>查看创作回忆</span>
+                    </button>
                 </div>
             </div>
         </div>`;
-    const entry = wrapper.querySelector('#st-yearly-open');
-    entry.onclick = () => {
+    for (const entry of wrapper.querySelectorAll('button')) entry.onclick = () => {
+        creator = entry.id === 'st-creator-open';
         page = 0;
         draw();
         dialog.showModal();

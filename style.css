@@ -543,3 +543,43 @@ aside [role='status']:empty {
     font-size: 13px;
     text-underline-offset: 3px;
 }
+
+.picker {
+    height: 100%;
+    min-height: 365px;
+    justify-content: flex-start;
+}
+.picker > * { width: 100%; }
+.picker .tabs { display: flex; }
+.tabs button { flex: 1; font-size: 14px; }
+.tabs [aria-pressed=true] {
+    border-bottom: 1px solid currentColor;
+    color: #21646c;
+}
+.picker input[type=search] {
+    padding: 10px 15px;
+    background: #ffffff65;
+    border: 1px solid white;
+    border-radius: 24px;
+    font: inherit;
+    color: inherit;
+}
+.items {
+    flex: 1;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+}
+.items label {
+    padding: 8px;
+    min-height: 48px;
+    border-bottom: 1px solid #ffffff95;
+    cursor: pointer;
+}
+.items small { display: block; font-size: 12px; }
+.items input { width: 18px; height: 18px; accent-color: #47868e; }
+.items label:has(:checked) { background: #ffffff60; border-radius: 12px; }
+.picker .pill { padding-inline: 14px; }
+.balance { background: linear-gradient(#83c4ca33,#83c4ca33) left bottom / 100% 4px no-repeat; }
+.balance > div:last-child { height: 4px; background: #71bbc3; border-radius: 4px; }
+.picker input:focus-visible { outline: 2px solid #6baab1; outline-offset: 2px; }

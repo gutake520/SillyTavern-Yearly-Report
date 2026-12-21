@@ -201,14 +201,14 @@ async function embedAvatar(img) {
     }
 }
 
-export async function renderPage(root, html, index) {
-    if (index < 0 || index > 10) throw Error();
+export async function renderPage(root, html, index, count = 11, title = '年度回忆') {
+    if (index < 0 || index >= count) throw Error();
     const live = root.querySelector('dialog');
     const sheet = document.createElement('div');
     sheet.className = 'print ' + live.className;
     sheet.style.cssText = live.style.cssText;
     sheet.setAttribute('open', '');
-    sheet.innerHTML = `<article><header><span>SillyTavern</span>年度回忆</header><main>${html}</main><footer>${String(index + 1).padStart(2, '0')}　/　11</footer></article>`;
+    sheet.innerHTML = `<article><header><span>SillyTavern</span>${title}</header><main>${html}</main><footer>${String(index + 1).padStart(2, '0')}　/　${String(count).padStart(2, '0')}</footer></article>`;
     sheet.querySelectorAll('button,.actions').forEach((x) => x.remove());
     const style = document.createElement('style');
     style.textContent =
