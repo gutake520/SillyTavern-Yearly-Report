@@ -583,3 +583,12 @@ aside [role='status']:empty {
 .balance { background: linear-gradient(#83c4ca33,#83c4ca33) left bottom / 100% 4px no-repeat; }
 .balance > div:last-child { height: 4px; background: #71bbc3; border-radius: 4px; }
 .picker input:focus-visible { outline: 2px solid #6baab1; outline-offset: 2px; }
+aside .origin-field {
+    max-width: 100%;
+    color: inherit;
+    font: inherit;
+    border: 1px solid #bcdddd;
+    background: white;
+    border-radius: 12px;
+    padding: 8px;
+}

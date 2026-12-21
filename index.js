@@ -1,4 +1,4 @@
-import { catalog, readWorks } from './creator.js';
+import { catalog, readWorks, firstWork, workDay } from './creator.js';
 import { appearance, renderPage } from './album.js';
 import { latest, scan, phrases } from './stats.js';
 import { art } from './art.js';
@@ -119,19 +119,55 @@ const totalPages = () => creator ? chapters.length + 1 : 11;
 const selectionKey = 'st-creator-selection-v1';
 const categories = ['角色卡', '世界书', '预设'];
 const creatorCover = () => '<div><small>作 品 集</small><h1>酒馆创作回忆</h1><p>你写下的人物、故事与世界。</p></div>' + art(0);
+const originKey = 'st-creator-origin-v1';
+function originBody(first) {
+    const day = first?.day?.split('-');
+    const when = day ? day[0] + '年' + Number(day[1]) + '月' + Number(day[2]) + '日' : '创作日期待补充';
+    const intro = first ? '<p>' + (first.confirmed ? '你创作的第一件作品' :
+        day ? '酒馆记录中最早的作品' : '你选中的作品') + '</p>' +
+        metric('「' + name(first) + '」', when) : '<p>你的第一件作品叫什么？</p>';
+    return intro + '<p>你还记得你的初心吗？</p>' +
+        button('origin', first?.confirmed ? '修改作品与日期' : '确认作品与日期');
+}
+function editOrigin() {
+    const { works, origin } = r;
+    const labels = works.map((w, i) => '<option value="' + i + '">' + categories[w.type] +
+        ' · ' + name(w) + (w.type === 0 ? ' (' + esc(w.id) + ')' : '') + '</option>');
+    panel.innerHTML = '<h2>第一件作品</h2>' + note('酒馆记录的日期可能是导入日期。你可以在这里补充或修改，不会改动原作。') +
+        '<select class="origin-field" aria-label="第一件作品">' + labels.join('') + '</select>' +
+        '<label>创作日期<input class="origin-field" type="date"></label>' +
+        '<div class="actions">' + button('dismiss', '取消') + button('setOrigin', '保存') + '</div>';
+    const select = panel.querySelector('select'), input = panel.querySelector('input');
+    const refresh = () => {
+        const work = works[select.selectedIndex];
+        input.value = work.key === origin?.key ? origin.day : work.day;
+    };
+    select.selectedIndex = Math.max(0, works.findIndex(w => w.key === origin?.key));
+    select.onchange = refresh;
+    refresh();
+    panel.querySelector('[data-do=setOrigin]').onclick = () => {
+        const saved = { key: works[select.selectedIndex].key, day: workDay(input.value) };
+        r.origin = firstWork(works, saved);
+        try { context().accountStorage?.setItem(originKey, JSON.stringify(saved)); } catch {}
+        chapters = creatorPages(r);
+        closePanel();
+        draw();
+    };
+}
 function creatorPages(data) {
     const { roles, independent, presets, total, parts, longest, most, books } = data;
     const pages = [];
     const add = (id, title, body) => pages.push([title, body, id]);
     const list = (items, unit) => items.map(([label, value]) =>
         '<div class="row"><span>' + esc(label) + '</span>' + fmt(value) + ' ' + unit + '</div>').join('');
-    add(1, '笔下众生', metric(roles.length + independent + presets + ' 件作品', '收录在你的作品集里') +
+    add(1, '初心', originBody(data.origin));
+    add(2, '笔下众生', metric(roles.length + independent + presets + ' 件作品', '收录在你的作品集里') +
         list([['角色卡', roles.length], ['独立世界书', independent], ['预设', presets]].filter(x => x[1]), '件'));
     add(3, '落笔成书', metric(fmt(total) + ' 字', '你在这些作品里写下的文字') +
         (total >= 1000 ? '<p>相当于 ' + (total / 100000).toLocaleString('zh-CN', { maximumSignificantDigits: 3 }) + ' 本十万字小说</p>' : ''));
     if (roles.length) add(6, '偏爱', '<p>连同开场白与角色世界书</p>' +
         list(roles.slice(0, 3).map(c => [c.name, c.total]), '字'));
-    if (parts[0]) add(2, '千面人生', metric(fmt(parts[0]) + ' 字', '平均每张卡 ' + fmt(Math.round(parts[0] / roles.length)) + ' 字人设') +
+    if (parts[0]) add(5, '千面人生', metric(fmt(parts[0]) + ' 字', '平均每张卡 ' + fmt(Math.round(parts[0] / roles.length)) + ' 字人设') +
         metric(fmt(longest.profile) + ' 字', '「' + name(longest) + '」的人设最长'));
     if (data.greetings) add(4, '故事伊始', metric(fmt(data.greetings) + ' 段', '开场白共 ' + fmt(parts[1]) + ' 字') +
         metric(fmt(most.n) + ' 段', '「' + name(most) + '」的开场白最多'));
@@ -142,9 +178,6 @@ function creatorPages(data) {
     if (total) add(9, '创作天平', parts.map((n, i) => n ?
         '<div class="balance"><div class="row">' + ['人设','开场白','世界书','预设'][i] + '<span></span>' +
         fmt(n) + ' 字　' + (100 * n / total).toFixed(1) + '%</div><div style="width:' + (100 * n / total) + '%"></div></div>' : '').join(''));
-    if (data.words.length || data.marks.length) add(5, '字里行间',
-        (data.words.length ? '<p>' + data.wordLabel + '</p>' + list(data.words, '次') : '') +
-        (data.marks.length ? '<p>常用的标点</p>' + list(data.marks, '次') : ''));
     add(10, '创作印记', data.titles.map(t => '<b>' + t + '</b>').join('') +
         '<div class="actions">' + button('share', '匿名分享卡') + button('home', '回到封面') + '</div>');
     return pages;
@@ -220,6 +253,9 @@ async function pickWorks() {
             if (signal.aborted) return;
             if (report) {
                 r = report;
+                let saved;
+                try { saved = JSON.parse(ctx.accountStorage?.getItem(originKey) ?? 'null'); } catch {}
+                r.origin = firstWork(r.works, saved);
                 chapters = creatorPages(r);
                 try { ctx.accountStorage?.setItem(selectionKey, JSON.stringify(chosen.map(g => g.map(x => x.id)))); } catch {}
             }
@@ -524,7 +560,7 @@ function downloads() {
     const full = ready();
     const count = totalPages();
     panel.innerHTML =
-        (creator ? '<h2>保存创作回忆</h2>' + note('原页含作品名、常用词和自选背景，匿名分享卡仅含汇总。') :
+        (creator ? '<h2>保存创作回忆</h2>' + note('原页含作品名、日期和自选背景，匿名分享卡仅含汇总。') :
         '<h2>保存年度回忆</h2>' +
         button('privacy', masked ? '消息马赛克 · 已开启' : '消息马赛克 · 未开启') +
         note(
@@ -619,6 +655,7 @@ function go(delta) {
 }
 const actions = {
     pick: pickWorks,
+    origin: () => openPanel(editOrigin),
     mask: toggleMask,
     privacy: toggleMask,
     theme: () => openPanel(chooseBackground),
@@ -658,7 +695,7 @@ const actions = {
 };
 dialog.addEventListener('click', (e) => actions[e.target.closest('button')?.dataset.do]?.());
 dialog.addEventListener('change', (e) => {
-    if (e.target.matches('select')) {
+    if (e.target.matches('main select')) {
         year = Number(e.target.value);
         draw();
     }

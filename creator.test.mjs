@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { summarize, readWorks, catalog } from './creator.js';
+import { summarize, readWorks, catalog, firstWork, workDay } from './creator.js';
 
 const book = (...lines) => ({ entries: lines.map(content => ({ content })) });
 const read = (ctx, chosen) => readWorks(ctx, chosen, new AbortController().signal, () => {});
@@ -50,31 +50,16 @@ test('no cap at 20 and inclusive greeting threshold', () => {
     assert.deepEqual(r.titles, ['造物主', '命运编织者']);
 });
 
-test('Chinese word and punctuation ranks ignore foreign text and markup without affecting totals', () => {
-    const mixed = 'die der und die der und. {{角色，角色}} <标签>星空，星空。</标签> {test}';
-    const r = summarize([], [book(mixed)], []);
-    assert.deepEqual(r.words, [['星空', 2]]);
-    assert.deepEqual(r.marks, [['，', 1], ['。', 1]]);
-    assert.equal(r.total, mixed.replace(/\s/g, '').length);
-    const foreign = summarize([], [], [{ prompts: [{ content: 'die der und! {user}' }] }]);
-    assert.deepEqual(foreign.words, []);
-    assert.deepEqual(foreign.marks, []);
-    assert.ok(foreign.total > 0);
-});
-
-test('WebViews without usable Chinese segmentation still show Chinese frequencies', () => {
-    const original = Intl.Segmenter;
-    try {
-        for (const impl of [undefined, class { segment(s) { return Array.from(s, segment => ({ segment })); } },
-            class { segment() { throw Error(); } }]) {
-            Intl.Segmenter = impl;
-            const r = summarize([], [book('星空，星空。die der und {{角色}}')], []);
-            assert.equal(r.wordLabel, '常写的两字组合');
-            assert.deepEqual(r.words, [['星空', 2]]);
-            assert.deepEqual(r.marks, [['，', 1], ['。', 1]]);
-            const single = summarize([], [book('风，雨！风')], []);
-            assert.equal(single.wordLabel, '常写的字');
-            assert.deepEqual(single.words, [['风', 2], ['雨', 1]]);
-        }
-    } finally { Intl.Segmenter = original; }
+test('first work uses recorded dates, never tab order or last edits', async () => {
+    const { report } = await read({loadWorldInfo: () => ({entries:{}, created_at:'2024-05-06'})}, [
+        [{id:'a.png', name:'甲', card:{create_date:'2025-01-01'},extra:[]}],
+        [{name:'乙'}], [{name:'丙', preset:{modified:'2020-01-01'}}],
+    ]);
+    assert.equal(firstWork(report.works).name, '乙');
+    const saved = {key:report.works[2].key, day:'2023-02-01'};
+    assert.equal(firstWork(report.works, saved).day, saved.day);
+    assert.equal(firstWork(report.works.slice(0,2), saved).name, '乙');
+    assert.equal(firstWork([{day:''},{day:''}]), null);
+    assert.equal(workDay('2025-02-30'), '');
+    assert.equal(workDay('2024-02-29'), '2024-02-29');
 });

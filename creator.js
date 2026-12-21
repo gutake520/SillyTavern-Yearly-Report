@@ -2,50 +2,36 @@
 const text = value => typeof value === 'string' ? value.trim() : '';
 const size = value => Array.from(value.replace(/\s/gu, '')).length;
 const entries = book => Object.values(book?.entries ?? {}).map(e => text(e?.content)).filter(Boolean);
-const increment = (map, key) => map.set(key, (map.get(key) || 0) + 1);
-const common = new Set('一个 这个 那个 自己 他们 我们 你们 可以 没有 什么 不是 时候 这样 需要 但是 已经 进行 不会 如果 必须 以及 不能 所有'.split(' '));
+const count = lines => lines.reduce((sum, line) => sum + size(line), 0);
+
+export function workDay(value, parseLegacy) {
+    if (!value) return '';
+    const raw = String(value).trim();
+    const iso = /^(\d{4}-\d{2}-\d{2})(?:$|T| )/.exec(raw);
+    if (iso) {
+        const check = new Date(iso[1] + 'T00:00:00Z');
+        if (!Number.isFinite(+check) || check.toISOString().slice(0, 10) !== iso[1]) return '';
+        if (raw.length === 10) return raw;
+    }
+    let d;
+    if (/^\d{10}(?:\d{3})?$/.test(raw)) d = new Date(Number(raw) * (raw.length === 10 ? 1000 : 1));
+    else if (iso) d = new Date(raw);
+    else {
+        try { d = new Date(+parseLegacy(raw)); } catch { return ''; }
+    }
+    if (!Number.isFinite(+d) || +d <= 0) return '';
+    return [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-');
+}
+
+export function firstWork(works, saved) {
+    const manual = saved?.key && works.find(w => w.key === saved.key);
+    if (manual) return { ...manual, day: workDay(saved.day), confirmed: true };
+    const dated = works.filter(w => w.day).sort((a,b) => a.day.localeCompare(b.day));
+    return dated[0] ?? (works.length === 1 ? works[0] : null);
+}
 
 export function summarize(cards, standalone, presets) {
-    const books = new Map(), words = new Map(), marks = new Map();
-    let segmenter;
-    try {
-        segmenter = new Intl.Segmenter('zh', { granularity: 'word' });
-    } catch { /* Some WebViews have no word segmenter. */ }
-    const pairs = new Map(), singles = new Map();
-    const particle = /[的了是在有和与着个也就都而又我你他她它们这那过很地得不]/u;
-    function recordHan(chunk) {
-        if (segmenter && chunk.length >= 2) {
-            let found = false;
-            try {
-                for (const { segment } of segmenter.segment(chunk)) {
-                    if (/^\p{Script=Han}{2,12}$/u.test(segment) && !common.has(segment)) {
-                        increment(words, segment);
-                        found = true;
-                    }
-                }
-                if (found) return;
-            } catch { segmenter = null; }
-        }
-        // Never join across punctuation, markup or non-Han text.
-        let previous = '';
-        for (const char of chunk) {
-            increment(singles, char);
-            const pair = previous + char;
-            if (previous && !particle.test(pair) && !common.has(pair)) increment(pairs, pair);
-            previous = char;
-        }
-    }
-    function count(lines) {
-        let total = 0;
-        for (const line of lines) {
-            total += size(line);
-            const plain = line.replace(/\{\{[^{}]*\}\}|<[^<>]*>/g, ' ');
-            if (!/\p{Script=Han}/u.test(plain)) continue;
-            for (const m of plain.matchAll(/[，。！？、；：“”‘’「」『』（）《》〈〉【】〔〕…—]/gu)) increment(marks, m[0]);
-            for (const [chunk] of plain.matchAll(/\p{Script=Han}{1,1024}/gu)) recordHan(chunk);
-        }
-        return total;
-    }
+    const books = new Map();
     function addBook(book) {
         const lines = entries(book);
         const key = lines.length ? JSON.stringify(lines.sort()) : book;
@@ -79,12 +65,9 @@ export function summarize(cards, standalone, presets) {
         presets.length >= 3 && '幕后执笔人',
     ].filter(Boolean);
     if (!titles.length) titles.push(independent ? '世界绘梦人' : '提词人');
-    const top = (map, n) => [...map].sort((a, b) => b[1] - a[1]).slice(0, n);
-    const ranked = words.size ? words : pairs.size ? pairs : singles;
-    const wordLabel = words.size ? '常写的词' : pairs.size ? '常写的两字组合' : '常写的字';
     return { roles, independent, presets: presets.length, parts, total, titles, books: books.size,
         nEntries, nPrompts: prompts.length, greetings: sum(roles, 'n'), longest: best('profile'),
-        most: best('n'), wordLabel, words: top(ranked, 3), marks: top(marks, 3) };
+        most: best('n') };
 }
 
 export async function catalog(ctx) {
@@ -111,6 +94,11 @@ export async function catalog(ctx) {
 
 export async function readWorks(ctx, [cards, books, presets], signal, progress) {
     const cache = new Map(), warnings = [], roles = [], independent = [], saved = [];
+    const works = [];
+    function record(type, id, name, item) {
+        const date = item.create_date ?? item.created_at ?? item.createdAt ?? item.creation_date;
+        works.push({ type, id, key: JSON.stringify([type, id]), name, day: workDay(date, ctx.timestampToMoment) });
+    }
     const knownBooks = ctx.getWorldInfoNames?.();
     async function load(name) {
         if (!cache.has(name)) cache.set(name, Promise.resolve().then(() => ctx.loadWorldInfo(name)).then(book => {
@@ -152,20 +140,29 @@ export async function readWorks(ctx, [cards, books, presets], signal, progress) 
             }
         }
         if (embedded?.entries) linked.push(embedded);
+        record(0, id, name, data);
         roles.push({ name, data, linked });
         tick();
     }
     for (const { name } of books) {
         signal.throwIfAborted();
-        try { independent.push(await load(name)); }
+        try {
+            const book = await load(name);
+            independent.push(book);
+            record(1, name, name, book);
+        }
         catch { warnings.push('世界书未读取：' + name); }
         tick();
     }
     for (const { preset, name } of presets) {
-        if (preset && typeof preset === 'object') saved.push(preset);
+        if (preset && typeof preset === 'object') {
+            saved.push(preset);
+            record(2, name, name, preset);
+        }
         else warnings.push('预设未读取：' + name);
         tick();
     }
     const report = roles.length + independent.length + saved.length ? summarize(roles, independent, saved) : null;
+    if (report) report.works = works;
     return { report, warnings };
 }
