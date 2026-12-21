@@ -61,3 +61,20 @@ test('Chinese word and punctuation ranks ignore foreign text and markup without 
     assert.deepEqual(foreign.marks, []);
     assert.ok(foreign.total > 0);
 });
+
+test('WebViews without usable Chinese segmentation still show Chinese frequencies', () => {
+    const original = Intl.Segmenter;
+    try {
+        for (const impl of [undefined, class { segment(s) { return Array.from(s, segment => ({ segment })); } },
+            class { segment() { throw Error(); } }]) {
+            Intl.Segmenter = impl;
+            const r = summarize([], [book('星空，星空。die der und {{角色}}')], []);
+            assert.equal(r.wordLabel, '常写的两字组合');
+            assert.deepEqual(r.words, [['星空', 2]]);
+            assert.deepEqual(r.marks, [['，', 1], ['。', 1]]);
+            const single = summarize([], [book('风，雨！风')], []);
+            assert.equal(single.wordLabel, '常写的字');
+            assert.deepEqual(single.words, [['风', 2], ['雨', 1]]);
+        }
+    } finally { Intl.Segmenter = original; }
+});

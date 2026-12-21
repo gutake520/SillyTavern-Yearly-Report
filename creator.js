@@ -7,7 +7,34 @@ const common = new Set('一个 这个 那个 自己 他们 我们 你们 可以 
 
 export function summarize(cards, standalone, presets) {
     const books = new Map(), words = new Map(), marks = new Map();
-    const segmenter = typeof Intl.Segmenter === 'function' && new Intl.Segmenter('zh', { granularity: 'word' });
+    let segmenter;
+    try {
+        segmenter = new Intl.Segmenter('zh', { granularity: 'word' });
+    } catch { /* Some WebViews have no word segmenter. */ }
+    const pairs = new Map(), singles = new Map();
+    const particle = /[的了是在有和与着个也就都而又我你他她它们这那过很地得不]/u;
+    function recordHan(chunk) {
+        if (segmenter && chunk.length >= 2) {
+            let found = false;
+            try {
+                for (const { segment } of segmenter.segment(chunk)) {
+                    if (/^\p{Script=Han}{2,12}$/u.test(segment) && !common.has(segment)) {
+                        increment(words, segment);
+                        found = true;
+                    }
+                }
+                if (found) return;
+            } catch { segmenter = null; }
+        }
+        // Never join across punctuation, markup or non-Han text.
+        let previous = '';
+        for (const char of chunk) {
+            increment(singles, char);
+            const pair = previous + char;
+            if (previous && !particle.test(pair) && !common.has(pair)) increment(pairs, pair);
+            previous = char;
+        }
+    }
     function count(lines) {
         let total = 0;
         for (const line of lines) {
@@ -15,13 +42,7 @@ export function summarize(cards, standalone, presets) {
             const plain = line.replace(/\{\{[^{}]*\}\}|<[^<>]*>/g, ' ');
             if (!/\p{Script=Han}/u.test(plain)) continue;
             for (const m of plain.matchAll(/[，。！？、；：“”‘’「」『』（）《》〈〉【】〔〕…—]/gu)) increment(marks, m[0]);
-            if (!segmenter) continue;
-            for (const [chunk] of plain.matchAll(/\p{Script=Han}{2,1024}/gu)) {
-                for (const { segment, isWordLike } of segmenter.segment(chunk)) {
-                    if (isWordLike && /^\p{Script=Han}{2,12}$/u.test(segment) && !common.has(segment))
-                        increment(words, segment);
-                }
-            }
+            for (const [chunk] of plain.matchAll(/\p{Script=Han}{1,1024}/gu)) recordHan(chunk);
         }
         return total;
     }
@@ -59,9 +80,11 @@ export function summarize(cards, standalone, presets) {
     ].filter(Boolean);
     if (!titles.length) titles.push(independent ? '世界绘梦人' : '提词人');
     const top = (map, n) => [...map].sort((a, b) => b[1] - a[1]).slice(0, n);
+    const ranked = words.size ? words : pairs.size ? pairs : singles;
+    const wordLabel = words.size ? '常写的词' : pairs.size ? '常写的两字组合' : '常写的字';
     return { roles, independent, presets: presets.length, parts, total, titles, books: books.size,
         nEntries, nPrompts: prompts.length, greetings: sum(roles, 'n'), longest: best('profile'),
-        most: best('n'), words: top(words, 3), marks: top(marks, 3) };
+        most: best('n'), wordLabel, words: top(ranked, 3), marks: top(marks, 3) };
 }
 
 export async function catalog(ctx) {

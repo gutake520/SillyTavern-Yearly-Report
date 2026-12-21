@@ -143,7 +143,7 @@ function creatorPages(data) {
         '<div class="balance"><div class="row">' + ['人设','开场白','世界书','预设'][i] + '<span></span>' +
         fmt(n) + ' 字　' + (100 * n / total).toFixed(1) + '%</div><div style="width:' + (100 * n / total) + '%"></div></div>' : '').join(''));
     if (data.words.length || data.marks.length) add(5, '字里行间',
-        (data.words.length ? '<p>常写的词</p>' + list(data.words, '次') : '') +
+        (data.words.length ? '<p>' + data.wordLabel + '</p>' + list(data.words, '次') : '') +
         (data.marks.length ? '<p>常用的标点</p>' + list(data.marks, '次') : ''));
     add(10, '创作印记', data.titles.map(t => '<b>' + t + '</b>').join('') +
         '<div class="actions">' + button('share', '匿名分享卡') + button('home', '回到封面') + '</div>');
